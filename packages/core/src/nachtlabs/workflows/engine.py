@@ -406,13 +406,15 @@ def factory_tick() -> None:
             run.state, run.error_code = "blocked", exc.code
             event(db, run, "run.blocked", {"code": exc.code}, "warning")
             db.commit()
-        except Exception:
-            # Recover the transaction before persisting a fixed error code.
+        except Exception as exc:
+            # Capture the real failure first so blocks are self-explanatory,
+            # then recover the transaction before persisting a fixed error code.
+            detail = f"{type(exc).__name__}: {exc}"[:500]
             identifier = run.id
             db.rollback()
             run = db.scalar(select(Run).where(Run.id == identifier).with_for_update())
             if run is None:
                 return
             run.state, run.error_code = "blocked", "stage_internal"
-            event(db, run, "run.blocked", {"code": "stage_internal"}, "error")
+            event(db, run, "run.blocked", {"code": "stage_internal", "detail": detail}, "error")
             db.commit()

@@ -62,44 +62,63 @@ def governed(owner):
         "/api/v1/projects",
         json={"name": "Governed", "slug": "governed"},
     ).json()
-    project_id = project["id"]
+    base = "/api/v1/projects/" + project["id"] + "/governance"
+    content = {
+        "description": "The repository has a correct greeting.",
+        "steps": "Read docs/greeting.md and confirm the greeting is correct.",
+        "expected_outcomes": "A correct greeting exists in the repository.",
+        "evidence_requirements": "Record the exact candidate.",
+        "execution_type": "manual",
+        "owner": "Fixture",
+    }
     journey = owner.post(
-        "/api/v1/projects/documents",
-        json={
-            "project_id": project_id,
-            "kind": "journey",
-            "title": "Journey",
-            "body": "One accepted criterion",
-            "criteria": [
-                {
-                    "id": "greeting",
-                    "description": "The repository has a correct greeting.",
-                    "execution_type": "manual",
-                }
-            ],
-        },
+        base + "/journey", json={"name": "Journey", "content": content}
     ).json()
-    assert journey["status"] == 200
-    owner.post(
-        "/api/v1/projects/documents",
-        json={
-            "project_id": project_id,
-            "kind": "mission",
-            "title": "Mission",
-            "body": "Build and maintain an accurate repository",
-        },
+    assert (
+        owner.post(
+            base + "/journey/" + journey["id"] + "/approve",
+            json={"expected_version": 1},
+        ).status_code
+        == 200
+    )
+    mission = {
+        key: "Synthetic calibration baseline"
+        for key in [
+            "purpose",
+            "intended_users",
+            "outcomes",
+            "scope",
+            "non_goals",
+            "technical_constraints",
+            "security_constraints",
+            "escalation",
+            "unacceptable_changes",
+        ]
+    }
+    mission["required_journey_ids"] = [journey["id"]]
+    document = owner.post(
+        base + "/mission", json={"name": "Mission", "content": mission}
+    ).json()
+    assert (
+        owner.post(
+            base + "/mission/" + document["id"] + "/approve",
+            json={"expected_version": 1},
+        ).status_code
+        == 200
     )
     return project
 
 
-def intake(owner, project, key):
+def intake(owner, project, key, **changes):
+    body = {
+        "project_id": project["id"],
+        "title": "Write the greeting document",
+        "description": "Create docs/greeting.md with a correct greeting.",
+        "acceptance_criteria": ["A correct greeting exists"],
+        **changes,
+    }
     return owner.post(
-        "/api/v1/work",
-        json={
-            "idempotency_key": key,
-            "project_id": project["id"],
-            "acceptance_criteria": ["A correct greeting exists"],
-        },
+        "/api/v1/work-requests", json=body, headers={"Idempotency-Key": key}
     )
 
 
@@ -298,13 +317,14 @@ def _plan_payload(journey_id, alignment):
         "summary": "Write the greeting document",
         "steps": ["Draft docs/greeting.md"],
         "affected_files": ["docs/greeting.md"],
-        "criteria_mapping": {"1": [journey_id]},
+        "test_strategy": ["Run the docs linter and inspect the rendered file"],
+        "criteria_mapping": {"A correct greeting exists": [journey_id]},
         "mission_alignment": alignment,
         "mission_reason": "Synthetic alignment assessment",
     }
 
 
-def _seed_planner(db, org_id, payload, monkeypatch):
+def _seed_planner(db, org_id, payload, run, monkeypatch):
     connection = IntegrationConnection(
         org_id=org_id,
         name="planner-link",
@@ -327,6 +347,8 @@ def _seed_planner(db, org_id, payload, monkeypatch):
     )
     db.add(profile)
     db.flush()
+    policy = {**run.snapshot["policy"], "planning_profile_id": str(profile.id)}
+    run.snapshot = {**run.snapshot, "policy": policy}
     monkeypatch.setattr(engine_module, "OllamaAdapter", lambda transport: _FakeChat(payload))
     monkeypatch.setenv("NACHTLABS_INTEGRATION_NETWORK_ENABLED", "true")
     from nachtlabs.settings import get_settings
@@ -344,7 +366,7 @@ def test_out_of_scope_plan_land_in_human_review_and_cannot_deliver(owner, monkey
         # The discovery stage normally precedes planning; supply its output so
         # plan_work takes the planning branch (engine.py:151-153).
         run.snapshot = {**run.snapshot, "discovery": {"head": "synthetic"}}
-        _seed_planner(db, work.org_id, _plan_payload(journey, "out_of_scope"), monkeypatch)
+        _seed_planner(db, work.org_id, _plan_payload(journey, "out_of_scope"), run, monkeypatch)
         db.commit()
         plan_work(db, run, work)
         db.commit()
@@ -362,7 +384,7 @@ def test_out_of_scope_plan_land_in_human_review_and_cannot_deliver(owner, monkey
                 RunEvent.category == "mission.review_required",
             )
         )
-        assert review_event is not None and review_event.payload["alignment"] == "out_of_scope"
+        assert review_event is not None and review_event.details["assessment"] == "out_of_scope"
         assert db.get(WorkRequest, work.id).status == "human_review"
         # Neither delivery gate nor approval can move it forward.
         with pytest.raises(DomainError) as exc:
@@ -388,7 +410,7 @@ def test_aligned_plan_is_eligible_for_approval(owner, monkeypatch):
         work = db.get(WorkRequest, run.request_id)
         journey = run.snapshot["journeys"][0]["id"]
         run.snapshot = {**run.snapshot, "discovery": {"head": "synthetic"}}
-        _seed_planner(db, work.org_id, _plan_payload(journey, "aligned"), monkeypatch)
+        _seed_planner(db, work.org_id, _plan_payload(journey, "aligned"), run, monkeypatch)
         db.commit()
         plan_work(db, run, work)
         db.commit()
@@ -405,8 +427,8 @@ def test_policy_schema_treats_out_of_scope_as_distinct_verdict():
         "summary": "s",
         "steps": ["one"],
         "affected_files": ["docs/a.md"],
+        "test_strategy": ["one"],
         "criteria_mapping": {"1": ["greeting"]},
-        "expected_evidence": ["docs/a.md"],
         "journey_ids": ["greeting"],
         "mission_alignment": "out_of_scope",
         "mission_reason": "outside the mission",
@@ -465,7 +487,7 @@ def test_scope_gate_rejects_new_file_outside_allowed_paths(tmp_path):
     [
         ("AGENTS.md", "protected_path"),
         (".github/workflows/ci.yaml", "protected_path"),
-        (".env", "protected_path"),
+        (".env", "scope_violation"),
     ],
 )
 def test_scope_gate_rejects_protected_paths(tmp_path, path, code):

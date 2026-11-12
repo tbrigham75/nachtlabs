@@ -1,0 +1,4 @@
+FROM nachtlabs/executor:local AS base
+COPY packages/runtime/opt/checks/recipe_holdout.py        /opt/nachtlabs-runtime/opt/checks/recipe_holdout.py
+COPY packages/runtime/opt/checks/recipe_app_reference.py  /opt/nachtlabs-runtime/opt/checks/recipe_app_reference.py
+COPY packages/runtime/opt/checks/appproc.py               /opt/nachtlabs-runtime/opt/checks/appproc.py

@@ -237,7 +237,7 @@ class IntegrationConnection(Record, Base):
     version: Mapped[int] = mapped_column(Integer, default=1)
     __table_args__ = (
         CheckConstraint("provider IN ('github','gitea','ollama')"),
-        CheckConstraint("timeout_seconds BETWEEN 1 AND 30"),
+        CheckConstraint("timeout_seconds BETWEEN 1 AND 300"),
     )
 
 

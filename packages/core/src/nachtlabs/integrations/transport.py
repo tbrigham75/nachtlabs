@@ -61,7 +61,7 @@ class Endpoint:
                 raise ValueError
             if parsed.scheme == "http" and not self.allow_http:
                 raise ValueError
-            if len(self.addresses) != 1 or not 1 <= self.timeout_seconds <= 30:
+            if len(self.addresses) != 1 or not 1 <= self.timeout_seconds <= 300:
                 raise ValueError
             literal = None
             try:

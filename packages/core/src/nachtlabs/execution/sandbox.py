@@ -227,7 +227,11 @@ def run(
     env = {
         "PATH": f"{runtime}/bin:/usr/local/bin:/usr/bin:/bin",
         "LANG": "C.UTF-8",
-        "HOME": str(workspace),
+        # HOME must NOT be the job workspace, otherwise opencode writes its
+        # cache into the hashed manifest (EROFS on read-only root) or mutates
+        # the manifest. Point it at the pre-seeded golden home; the manifest
+        # (files.py) hashes the workspace only, so HOME stays out of scope.
+        "HOME": os.environ.get("NACHTLABS_EXECUTOR_HOME", "/var/lib/nachtlabs-executor/golden-home"),
         "TMPDIR": str(tmpdir),
         # The job cannot reach the executor's own env. This is a hard
         # constraint of the Model D design: secrets the service holds are

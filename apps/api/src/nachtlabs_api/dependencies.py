@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 from nachtlabs.access import Principal
 from nachtlabs.audit import AuditContext
-from nachtlabs.database import limiter_engine, session
+from nachtlabs.database import engine, limiter_engine, session
 from nachtlabs.errors import require
 from nachtlabs.models import (
     APIKey,
@@ -18,7 +18,7 @@ from nachtlabs.models import (
 )
 from nachtlabs.security import digest, token_matches
 from nachtlabs.settings import get_settings
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -169,9 +169,18 @@ def principal(request: Request, db: DB) -> Principal:
             "mfa_required",
             "Enroll and verify MFA to continue",
         )
-    auth.idle_expires_at = min(
-        auth.expires_at, now() + timedelta(seconds=get_settings().session_idle_seconds)
-    )
+    # Sliding idle window, committed in a self-contained transaction: the request
+    # transaction must not hold this row's lock across the handler. While it did,
+    # two concurrent session requests deadlocked on the same row (one held the
+    # lock in an uncommitted transaction, the other waited forever on it).
+    # Do NOT also assign auth.idle_expires_at: that would dirty the request
+    # session and re-take the lock on the next autoflush. The stale in-memory
+    # value is harmless — nothing downstream in this request reads the extended
+    # window.
+    idle = min(auth.expires_at, now() + timedelta(seconds=get_settings().session_idle_seconds))
+    with Session(engine()) as db:
+        db.execute(update(UserSession).where(UserSession.id == auth.id).values(idle_expires_at=idle))
+        db.commit()
     return Principal(user.org_id, str(user.id), user=user, session=auth)
 
 

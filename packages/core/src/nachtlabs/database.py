@@ -15,7 +15,10 @@ def engine() -> Engine:
         pool_size=5,
         max_overflow=5,
         hide_parameters=True,
-        connect_args={"connect_timeout": 5},
+        # Fail fast on a stuck row/transaction lock instead of hanging the request
+        # forever: an infinite lock wait turns one leaked transaction into a pool
+        # freeze for every concurrent caller.
+        connect_args={"connect_timeout": 5, "options": "-c lock_timeout=10s"},
     )
 
 
@@ -32,5 +35,5 @@ def limiter_engine() -> Engine:
         pool_size=2,
         max_overflow=2,
         hide_parameters=True,
-        connect_args={"connect_timeout": 5},
+        connect_args={"connect_timeout": 5, "options": "-c lock_timeout=10s"},
     )

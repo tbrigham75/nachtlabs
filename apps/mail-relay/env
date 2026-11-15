@@ -1,0 +1,6 @@
+NL_RELAY_PORT=8791
+NL_RELAY_FROM=brighamt@gmail.com
+NL_RELAY_ACCOUNT=nl
+NL_RELAY_CLI=/home/tom/.composio/composio
+# Bearer token lives OUTSIDE the repo (never committed):
+NL_RELAY_TOKEN_FILE=/home/tom/.hermes/secrets/nachtlabs-relay-token

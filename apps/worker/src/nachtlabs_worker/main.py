@@ -31,8 +31,44 @@ stop = threading.Event()
 logger = logging.getLogger("nachtlabs.worker")
 
 
+def _send_via_relay(settings, payload: dict[str, str]) -> None:
+    """Send a job email through the host-side relay (Composio/Gmail).
+
+    The bearer token is read from a 600 file so the secret never lives in the
+    image or env. Raises on relay failure so the job surfaces as failed.
+    """
+    import urllib.error
+    import urllib.request
+
+    token = ""
+    if settings.composio_relay_token_file:
+        token = settings.composio_relay_token_file.read_text(encoding="utf-8").strip()
+    data = json.dumps(
+        {
+            "recipient": payload["recipient"],
+            "subject": payload["subject"],
+            "body": payload["body"],
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(settings.composio_relay_url, data=data, method="POST")
+    req.add_header("Content-Type", "application/json")
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            resp.read()
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode()[:300]
+        raise RuntimeError(f"RelaySendFailed: HTTP {e.code}: {detail}") from None
+    except Exception as e:
+        raise RuntimeError(f"RelaySendFailed: {type(e).__name__}: {e}") from None
+
+
 def send(payload: dict[str, str]) -> None:
     settings = get_settings()
+    if settings.composio_relay_url:
+        _send_via_relay(settings, payload)
+        return
     if not settings.smtp_host:
         raise RuntimeError("SMTPNotConfigured")
     message = EmailMessage()

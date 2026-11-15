@@ -51,6 +51,11 @@ class Settings(BaseSettings):
     smtp_password_file: Path | None = None
     smtp_from: str = "nachtlabs@example.invalid"
     smtp_tls_mode: Literal["starttls", "tls", "plain"] = "starttls"
+    # Optional: route mail through a host-side relay (Composio/Gmail) instead of
+    # direct SMTP. When set, the worker POSTs {recipient,subject,body} here with
+    # a bearer token read from a 600 file (never in the image or env).
+    composio_relay_url: str | None = None
+    composio_relay_token_file: Path | None = None
     worker_name: str = "primary"
     log_level: str = "INFO"
 

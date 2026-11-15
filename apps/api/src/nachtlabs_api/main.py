@@ -19,6 +19,7 @@ from nachtlabs_api import (
     monitoring_routes,
     observation_routes,
     project_routes,
+    qa_routes,
     webhook_routes,
     workflow_routes,
 )
@@ -39,6 +40,7 @@ def create_app() -> FastAPI:
         auth_routes.router,
         admin_routes.router,
         project_routes.router,
+        qa_routes.router,
         observation_routes.router,
         integration_routes.router,
         agent_routes.router,

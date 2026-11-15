@@ -271,6 +271,66 @@ def decide(
     return run_view(value)
 
 
+@router.post("/runs/{identifier}/qa-retest")
+async def qa_retest(
+    identifier: UUID, request: Request, actor: Actor, db: DB
+) -> dict[str, Any]:
+    """Re-run the user-simulation build gate after an operator fix (ADR 0008).
+
+    The gate never guesses a fix: it tests, reports, and re-tests. Green
+    advances the run exactly as a passing validation would; red parks it
+    again with the fresh report for another fix + retest cycle."""
+    recent(actor)
+    value = accessible_run(db, actor, identifier, True)
+    require(
+        value.state == "human_review" and value.error_code == "qa_gate_failed",
+        409,
+        "qa_gate_not_active",
+        "This run is not parked at the QA gate",
+    )
+    work = db.get(WorkRequest, value.request_id)
+    assert work is not None
+    from nachtlabs.factory_models import OrgQAGate
+    from nachtlabs.qa import qa_gate, store_gate_run
+
+    config = db.get(OrgQAGate, work.org_id)
+    require(
+        config is not None and config.enabled,
+        409,
+        "qa_gate_not_configured",
+        "The QA gate is not enabled for this organization",
+    )
+    assert config is not None
+    outcome = await qa_gate(config.target_url, config.plan, config.max_attempts)
+    row = store_gate_run(db, work.org_id, outcome)
+    if outcome.passed:
+        store_evidence(db, value, "qa-gate", "qa_gate", "passed", outcome.to_dict(), "qa-gate")
+        event(db, value, "qa_gate.retest_passed", {"gate_run_id": str(row.id)})
+        value.state, value.stage = (
+            ("completed", "complete")
+            if value.kind == "regression"
+            else ("queued", "verification")
+        )
+        value.error_code = None
+    else:
+        store_evidence(db, value, "qa-gate", "qa_gate", "failed", outcome.to_dict(), "qa-gate")
+        event(
+            db,
+            value,
+            "qa_gate.retest_failed",
+            {"gate_run_id": str(row.id), "failures": [f.get("name") for f in outcome.final_failures]},
+            "error",
+        )
+    record(
+        db,
+        context(request),
+        "workflow.qa_retest",
+        value.id,
+        {"passed": outcome.passed, "failures": [f.get("name") for f in outcome.final_failures]},
+    )
+    return run_view(value)
+
+
 @router.post("/runs/{identifier}/cancel")
 def cancel(
     identifier: UUID, body: ActionInput, request: Request, actor: Actor, db: DB

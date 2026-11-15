@@ -234,3 +234,19 @@ class OperationalEvent(Record, Base):
     category: Mapped[str] = mapped_column(String(80))
     severity: Mapped[str] = mapped_column(String(20), default="info")
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+
+
+class OrgQAGate(Base):
+    """User-simulation build gate configuration (ADR 0008).
+
+    When enabled, the workflow engine tests this target URL with the QA gate
+    during validation; a red gate parks the run at ``human_review`` until the
+    operator fixes the cause and re-tests green.
+    """
+
+    __tablename__ = "org_qa_gate_config"
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"), primary_key=True)
+    target_url: Mapped[str] = mapped_column(Text)
+    plan: Mapped[str] = mapped_column(String(64), default="generic")
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)

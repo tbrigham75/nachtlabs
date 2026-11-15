@@ -21,6 +21,7 @@ import { LlmSetupScreen } from "@/features/llm-setup";
 import { HelpScreen } from "@/features/help";
 import { FactoryScreen } from "@/features/factory";
 import { MonitoringScreen } from "@/features/monitoring";
+import { QAScreen } from "@/features/qa";
 import { Shell } from "./shell";
 import { Empty, ErrorNotice, Loading } from "./ui";
 const publicPaths = [
@@ -260,6 +261,8 @@ export function Screen() {
     ].includes(parts[0])
   )
     content = <MonitoringScreen area={parts[0]} id={parts[1]} user={user} />;
+  else if (parts[0] === "qa")
+    content = <QAScreen user={user} />;
   else
     content = (
       <Empty title="Page not found">

@@ -23,3 +23,8 @@ GRANT UPDATE ON work_requests TO nachtlabs_executor;
 GRANT SELECT ON organizations,retention_policies TO nachtlabs_worker;
 GRANT SELECT,INSERT,DELETE ON operational_events TO nachtlabs_worker;
 GRANT SELECT ON operational_events TO nachtlabs_api;
+-- QA gate (migration 0004): org_qa_gate_config + qa_gate_runs
+GRANT INSERT,UPDATE ON org_qa_gate_config TO nachtlabs_api;
+GRANT INSERT ON qa_gate_runs TO nachtlabs_api;
+GRANT SELECT ON org_qa_gate_config,qa_gate_runs TO nachtlabs_worker;
+GRANT INSERT ON qa_gate_runs TO nachtlabs_worker;

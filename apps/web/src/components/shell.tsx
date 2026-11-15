@@ -64,6 +64,7 @@ export function Shell({
     { href: "/runs", title: "Runs", icon: Activity },
     { href: "/regressions", title: "Regressions", icon: ShieldCheck },
     { href: "/monitoring", title: "Monitoring", icon: Activity },
+    { href: "/qa", title: "QA", icon: ShieldCheck },
     ...(admin
       ? [{ href: "/workflows", title: "Workflows", icon: Settings }]
       : []),

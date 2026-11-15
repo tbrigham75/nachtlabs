@@ -12,6 +12,7 @@ from nachtlabs.factory_models import (
     Evidence,
     ExecutorJob,
     FactoryControl,
+    OrgQAGate,
     Run,
     RunApproval,
     WorkRequest,
@@ -309,6 +310,8 @@ def consume_job(db: Session, run: Run, work: WorkRequest) -> None:
         elif manual:
             run.state = "awaiting_manual"
         else:
+            if qa_pipeline_gate(db, run, work):
+                return
             delivery_gate(db, run, require_verifier=False)
             run.state, run.stage = (
                 ("completed", "complete")
@@ -345,6 +348,41 @@ def consume_job(db: Session, run: Run, work: WorkRequest) -> None:
         run.delivery = result
         run.state, run.stage = "completed", "complete"
     event(db, run, "stage.result", {"stage": job.stage, "state": run.state})
+
+
+def qa_pipeline_gate(db: Session, run: Run, work: WorkRequest) -> bool:
+    """User-simulation build gate (ADR 0008).
+
+    When the org has enabled the QA gate, the run is tested against the
+    configured target before it may be reported built. Green records evidence
+    and lets the run advance; red parks it at ``human_review`` with
+    ``qa_gate_failed`` and the full report as evidence. The gate never guesses
+    a fix: the operator fixes the cause and re-tests via
+    ``POST /runs/{id}/qa-retest`` until green. Returns True when blocked.
+    """
+    import asyncio
+
+    from nachtlabs.qa import qa_gate, store_gate_run
+
+    config = db.get(OrgQAGate, work.org_id)
+    if config is None or not config.enabled:
+        return False
+    outcome = asyncio.run(qa_gate(config.target_url, config.plan, config.max_attempts))
+    row = store_gate_run(db, work.org_id, outcome)
+    if outcome.passed:
+        store_evidence(db, run, "qa-gate", "qa_gate", "passed", outcome.to_dict(), "qa-gate")
+        event(db, run, "qa_gate.passed", {"gate_run_id": str(row.id)})
+        return False
+    store_evidence(db, run, "qa-gate", "qa_gate", "failed", outcome.to_dict(), "qa-gate")
+    event(
+        db,
+        run,
+        "qa_gate.failed",
+        {"gate_run_id": str(row.id), "failures": [f.get("name") for f in outcome.final_failures]},
+        "error",
+    )
+    run.state, run.error_code = "human_review", "qa_gate_failed"
+    return True
 
 
 def delivery_gate(db: Session, run: Run, require_verifier: bool = True) -> None:

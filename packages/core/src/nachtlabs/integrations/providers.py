@@ -138,7 +138,7 @@ class OllamaAdapter:
                 "model": model,
                 "messages": messages,
                 "stream": False,
-                "options": {"temperature": temperature, "num_predict": 2048},
+                "options": {"temperature": temperature, "num_predict": 8192},
             },
         )
         if (

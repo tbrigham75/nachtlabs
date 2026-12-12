@@ -48,7 +48,7 @@ ACTIVE = ROOT / "active"
 # writers, etc.).
 _DEFAULT_MAX_FSIZE_BYTES = 256 * 1024 * 1024  # 256 MiB per file
 _DEFAULT_MAX_NOFILE = 1024  # fd count ceiling
-_DEFAULT_RLIMIT_AS_BYTES = 1024 * 1024 * 1024  # 1 GiB address space
+_DEFAULT_RLIMIT_AS_BYTES = 16 * 1024 * 1024 * 1024  # 16 GiB address space: Bun/V8 (opencode) reserves far more VIRTUAL address space than RSS on real tasks; 4 GiB SIGILL-trapped the runtime mid-implementation (2026-12-12). The container cgroup memory ceiling remains the hard RSS bound.
 # Hard wall-clock grace beyond ``policy.timeout_seconds``: gives the child a
 # chance to SIGTERM itself if it is polling a deadline, before the kernel
 # SIGKILL on timeout. The container's cgroup CPU ceiling is what actually

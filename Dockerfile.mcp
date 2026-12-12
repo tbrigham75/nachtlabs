@@ -11,11 +11,17 @@
 # syntax=docker/dockerfile:1
 
 ARG NODE_VERSION=24.21.0
-ARG PNPM_VERSION=10.0.0
+# Pin the pnpm major the engines field allows (>=10 <11). 10.34.10 is the
+# newest 10.x; the image built cleanly on Sep 30 against that line, while 10.0.0
+# enforces a deploy-time injection check the committed lockfile does not satisfy.
+ARG PNPM_VERSION=10.34.10
 
 FROM node:${NODE_VERSION}-bookworm-slim AS builder
-# corepack ships with Node, so pnpm is pinned from the engines field rather than
-# installed from a registry at an unpinned version.
+# Re-declare the ARG inside the stage: an ARG before FROM is only visible to the
+# FROM lines themselves, so ${PNPM_VERSION} below would otherwise expand empty
+# and corepack would resolve "pnpm@" to latest (currently 13.0.0-alpha.0, which
+# fails the repo's >=10 <11 engine check).
+ARG PNPM_VERSION
 RUN corepack enable && corepack prepare "pnpm@${PNPM_VERSION}" --activate
 
 WORKDIR /src

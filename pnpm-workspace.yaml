@@ -2,6 +2,9 @@ packages:
   - apps/web
   - packages/api-client
   - packages/mcp-server
+# Required by pnpm v10+: `pnpm deploy` (used by Dockerfile.mcp) only works from
+# injected workspaces. The lockfile settings section must record this too.
+injectWorkspacePackages: true
 onlyBuiltDependencies:
   - sharp
   - esbuild
